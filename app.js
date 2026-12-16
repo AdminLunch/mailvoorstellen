@@ -127,7 +127,7 @@ function factuurKaart(q) {
   const c = bedrijf === "KM" ? "gI" : "gV";
   const oud = parseFloat(q.oud_uren) > 24;
   const u = fuitslag(q.nr);
-  const bezig = u && u.k !== "fout";
+  const bezig = u && !u.k;
   const f = fopen[q.nr] || {};
   const opties = q.opties || [];
   let form = "";
@@ -136,13 +136,14 @@ function factuurKaart(q) {
     form = `<div class="form"><p>${oud ? `Deze vraag is ${Math.round(q.oud_uren)} uur oud. ` : ""}Zeker: ${esc(q.nr)} → ${esc(o.label)}?${o.bevestig ? " Dit wordt echt uitgevoerd." : ""}</p>
       <div class="rij"><button class="ja" data-fa="zeker" data-nr="${esc(q.nr)}" data-i="${f.zeker}">Ja, ${esc(o.label)}</button><button data-fa="sluit" data-nr="${esc(q.nr)}">Annuleren</button></div></div>`;
   } else if (f.eigen) {
-    form = `<div class="form"><p>Eigen antwoord voor ${esc(q.nr)}, bijvoorbeeld een PO-nummer.</p>
-      <textarea id="ft-${esc(q.nr)}" maxlength="2000"></textarea>
+    form = `<div class="form"><p>${q.vrij ? `Typ je antwoord voor ${esc(q.nr)}, bijvoorbeeld een PO-nummer of wat er anders moet. Dit telt als je antwoord.`
+        : `Typ wat er anders moet bij ${esc(q.nr)}. Claude krijgt het door. De vraag blijft open tot hij het heeft opgepakt.`}</p>
+      <textarea id="ft-${esc(q.nr)}" maxlength="2000" placeholder="Bijvoorbeeld: factuur op naam van ... / niet versturen, eerst bellen"></textarea>
       <div class="rij"><button data-fa="stuur-eigen" data-nr="${esc(q.nr)}">Doorgeven</button><button data-fa="sluit" data-nr="${esc(q.nr)}">Annuleren</button></div></div>`;
   }
   const knoppen = bezig ? "" : `<div class="knoppen">${opties.map((o, i) =>
       `<button class="${o.bevestig ? "ja" : ""}" data-fa="kies" data-nr="${esc(q.nr)}" data-i="${i}">${esc(o.label)}</button>`).join("")}
-    ${q.vrij ? `<button data-fa="eigen" data-nr="${esc(q.nr)}">Eigen antwoord…</button>` : ""}</div>`;
+    <button data-fa="eigen" data-nr="${esc(q.nr)}">Iets anders…</button></div>`;
   return `<article class="${c}" id="f-${esc(q.nr)}">
     <div class="kop"><span class="lab">${esc(FB_NAAM[q.bedrijf] || "Facturatie")}</span><span class="nr">${esc(q.nr)}</span>
       <span class="klein">${q.versie ? esc(tijd(q.versie)) : ""}${oud ? " · " + Math.round(q.oud_uren) + " uur oud" : ""}</span>
