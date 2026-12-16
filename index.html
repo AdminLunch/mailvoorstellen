@@ -8,9 +8,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
 <title>Mailvoorstellen</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0c0f13" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#121216" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121216" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f4f5f7,#0c0f13);--bg2:light-dark(#eef1f5,#11151b);
@@ -140,6 +140,67 @@ button.bedrijf .logo img{height:84px;max-width:260px;padding:10px 16px;border-ra
 button.bedrijf .logo.geenlogo b{font-size:26px;color:var(--g)}
 button.bedrijf .tel{font-size:14px;font-weight:700;color:var(--g);background:color-mix(in srgb,var(--g) 13%,transparent);border-radius:999px;padding:4px 14px}
 @media (min-width:640px){.kies{grid-template-columns:1fr 1fr;gap:18px}.kies h2{grid-column:1/-1}header{padding-top:20px}#pc{flex-basis:auto;order:0}}
+
+/* ---- luxe laag ---- */
+:root{--bg:light-dark(#f6f3ec,#0b0b0d);--bg2:light-dark(#efeae0,#141417);--kaart:light-dark(#fffdf9,#151518);--kaart2:light-dark(#faf7f1,#1b1b1f);
+--ink:light-dark(#16140f,#efe9dd);--zacht:light-dark(#77705f,#9c9586);--lijn:light-dark(#e8e1d3,#26252a);--lijn2:light-dark(#d9d0bd,#34323a);
+--goud:#b8955a;--goud2:#d9bd85;--accent:#b8955a;
+--gV:#1f7a52;--gA:#b4652b;--gI:#2b5fb4;--gK:#6d4bb8;--ll:#1f7a52;
+--schaduw:light-dark(0 1px 0 rgba(22,20,15,.03),0 1px 0 rgba(0,0,0,.5));
+--schaduw2:light-dark(0 24px 48px -24px rgba(60,45,20,.28),0 24px 48px -20px rgba(0,0,0,.8));
+--serif:"Cormorant Garamond","Playfair Display",Georgia,serif}
+body{background:radial-gradient(1100px 520px at 90% -15%,light-dark(rgba(184,149,90,.14),rgba(184,149,90,.10)),transparent 60%),radial-gradient(800px 400px at -10% -5%,light-dark(rgba(43,95,180,.06),rgba(43,95,180,.08)),transparent 60%),var(--bg);background-attachment:fixed;letter-spacing:.003em}
+header{background:linear-gradient(180deg,#121216,#17171c);color:#efe9dd;padding:calc(18px + env(safe-area-inset-top)) 18px 16px;border-bottom:1px solid rgba(217,189,133,.35);box-shadow:0 1px 0 rgba(217,189,133,.12) inset}
+h1{font-family:var(--serif);font-size:28px;font-weight:600;letter-spacing:.01em;color:#f4ecdc}
+h1::before{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#f3dfb0,#b8955a 55%,#7a5f33);box-shadow:0 0 0 1px rgba(255,255,255,.15),0 6px 18px -6px rgba(217,189,133,.7)}
+#pc{color:rgba(239,233,221,.7)}
+#ververs,#uit,#wissel{background:rgba(255,255,255,.05);color:#efe9dd;border:1px solid rgba(217,189,133,.35);box-shadow:none;backdrop-filter:blur(6px)}
+#ververs:hover,#uit:hover,#wissel:hover{border-color:var(--goud2);background:rgba(217,189,133,.1)}
+#wissel .wis{color:rgba(239,233,221,.8)}
+nav{background:light-dark(rgba(246,243,236,.82),rgba(11,11,13,.75))}
+nav .w{background:transparent;border:0;padding:0;gap:2px}
+nav button{border-radius:0;min-height:44px;padding:0 14px;color:var(--zacht);border-bottom:2px solid transparent;letter-spacing:.02em}
+nav button[aria-pressed=true]{background:transparent;box-shadow:none;color:var(--ink);border-bottom-color:var(--g,var(--goud))}
+nav button .n{background:transparent;border:1px solid var(--lijn2);color:var(--zacht)}
+nav button[aria-pressed=true] .n{background:var(--g,var(--goud));border-color:transparent}
+.box h2{font-family:var(--serif);font-size:24px;font-weight:600;letter-spacing:.005em;padding-bottom:12px;border-bottom:1px solid var(--lijn);border-radius:0;background:linear-gradient(var(--bg) 80%,transparent)}
+.box h2::before{width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 4px color-mix(in srgb,var(--g) 15%,transparent)}
+.box h2 .adres{font-family:Inter,system-ui,sans-serif;letter-spacing:.02em}
+.box h2 .n{font-family:Inter,system-ui,sans-serif}
+article{border-radius:20px;border-color:var(--lijn);box-shadow:var(--schaduw2)}
+article::before{width:100%;height:2px;bottom:auto;background:linear-gradient(90deg,var(--g,var(--goud)),color-mix(in srgb,var(--g,var(--goud)) 25%,transparent) 70%,transparent)}
+.kop{padding:22px 24px 8px}
+.lab{background:transparent;border:1px solid color-mix(in srgb,var(--g) 35%,transparent);letter-spacing:.08em;font-size:10.5px;padding:3px 9px;border-radius:999px}
+.nr{font-family:var(--serif);font-size:22px;font-weight:600;background:transparent;border:0;padding:0;letter-spacing:.02em}
+.ond{font-family:var(--serif);font-size:24px;font-weight:600;line-height:1.25;letter-spacing:0}
+.blok,.knoppen{padding-left:24px;padding-right:24px}.letop,.robot{margin-left:24px;margin-right:24px}
+.form,.uitslag{margin-left:24px;margin-right:24px}
+.blok h3{letter-spacing:.14em;font-size:10.5px;color:var(--goud)}
+.mail{border-radius:14px;background:var(--kaart2);border-color:var(--lijn)}
+.antw{border-radius:14px;border-color:color-mix(in srgb,var(--goud) 35%,var(--lijn));background:light-dark(#fffefb,#18181c);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.knoppen{padding-bottom:24px}
+.knoppen button,.form button{border-radius:999px;border-color:var(--lijn2);background:transparent;letter-spacing:.01em}
+.knoppen button:hover,.form button:hover{border-color:var(--goud)}
+button.ja{background:linear-gradient(135deg,color-mix(in srgb,var(--g) 85%,#fff 6%),color-mix(in srgb,var(--g) 80%,#000))!important;box-shadow:0 10px 24px -12px var(--g),inset 0 1px 0 rgba(255,255,255,.25),0 0 0 1px rgba(217,189,133,.25)}
+.meer{color:var(--goud)}
+.robot::before{color:var(--goud)}
+.inlog{border-radius:26px;border-color:color-mix(in srgb,var(--goud) 30%,var(--lijn));padding:34px 28px}
+.inlog h2{font-family:var(--serif);font-size:32px;font-weight:600}
+.inlog button{border-radius:999px;background:linear-gradient(135deg,#1a1a1f,#2a2a31);color:#f1dfb5;border:1px solid rgba(217,189,133,.5);box-shadow:0 14px 30px -14px rgba(0,0,0,.6)}
+.kies h2{font-family:var(--serif);font-size:36px;font-weight:600;letter-spacing:0;margin:14px 0 8px}
+.kies h2::after{content:"";display:block;width:56px;height:1px;margin-top:12px;background:var(--goud)}
+button.bedrijf{border-radius:26px;min-height:250px;background:var(--kaart);border-color:var(--lijn);box-shadow:var(--schaduw2)}
+button.bedrijf::after{height:2px;background:linear-gradient(90deg,transparent,var(--goud2),transparent)}
+button.bedrijf:hover{border-color:color-mix(in srgb,var(--goud) 55%,var(--lijn))}
+button.bedrijf .logo img{box-shadow:0 0 0 1px var(--lijn),0 10px 24px -14px rgba(60,45,20,.35)}
+button.bedrijf .tel{background:transparent;border:1px solid color-mix(in srgb,var(--g) 40%,transparent);letter-spacing:.04em}
+.leeg.klaar::before{color:var(--goud);border-color:color-mix(in srgb,var(--goud) 40%,var(--lijn))}
+details.af summary{font-family:var(--serif);font-size:20px;color:var(--ink)}
+.afrij{border-radius:14px}
+.box h2{top:62px}
+.nr,.ond,h1,.box h2,.kies h2,.inlog h2,details.af summary{font-variant-numeric:lining-nums tabular-nums}
+.nr{font-family:Inter,system-ui,sans-serif;font-size:16px;font-weight:600;letter-spacing:.04em;color:var(--goud)}
+@media (max-width:639px){.kop{padding:18px 18px 6px}.blok,.knoppen{padding-left:18px;padding-right:18px}.letop,.robot,.form,.uitslag{margin-left:18px;margin-right:18px}.ond{font-size:22px}}
 </style>
 </head>
 <body>
@@ -154,7 +215,7 @@ button.bedrijf .tel{font-size:14px;font-weight:700;color:var(--g);background:col
 </div>
 <div id="inlog"></div>
 <script src="supabase.js"></script>
-<script src="config.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
