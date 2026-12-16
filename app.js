@@ -126,7 +126,7 @@ function teken() {
   $("#wissel").innerHTML = `${logo(bedrijf)}<span class="wis">Wissel</span>`;
   $("#tabs").innerHTML = GROEPEN.filter(g => g.k === "alles" || mijn.includes(g.k)).map(g => {
     const n = openLijst.filter(v => mijn.includes(v.groep) && (g.k === "alles" || v.groep === g.k)).length;
-    const t = g.k === "alles" ? "Beide mailboxen" : NAAM[g.k].split(" · ")[1];
+    const t = g.k === "alles" ? "Alles" : NAAM[g.k].split(" · ")[1];
     return `<button class="${g.c}" data-tab="${g.k}" aria-pressed="${tab === g.k}">${esc(t)}<span class="n">${n}</span></button>`;
   }).join("");
   const zicht = openLijst.filter(v => mijn.includes(v.groep) && (tab === "alles" || v.groep === tab))
@@ -137,7 +137,7 @@ function teken() {
     return `<section class="box ${g.c}"><h2><span>${esc(NAAM[g.k])}</span><span class="adres">${esc(BOX[g.k])}</span><span class="n">${rij.length}</span></h2>${rij.map(kaart).join("")}</section>`;
   };
   $("#lijst").innerHTML = zicht.length ? GROEPEN.filter(g => mijn.includes(g.k) && (tab === "alles" || tab === g.k)).map(sectie).join("")
-    : `<p class="leeg">Niets om goed te keuren${tab === "alles" ? "" : " in deze mailbox"}.</p>`;
+    : `<p class="leeg klaar">Niets om goed te keuren${tab === "alles" ? "" : " in deze mailbox"}.</p>`;
   const af = voorstellen.filter(v => v.status === "afgehandeld" && mijn.includes(v.groep) && (tab === "alles" || v.groep === tab));
   $("#af").innerHTML = af.length ? af.map(v => `<div class="afrij ${kleur(v.groep)}"><b>${esc(v.nr)}</b>${esc(v.onderwerp)}
       <div class="klein">${esc(v.status_tekst)}${v.status_om ? " · " + esc(tijd(v.status_om)) : ""}</div>
