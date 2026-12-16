@@ -17,10 +17,15 @@ const BEDRIJF = {
 let tab = "alles", bedrijf = "";
 try { tab = localStorage.getItem("mv-tab") || "alles"; bedrijf = localStorage.getItem("mv-bedrijf") || ""; } catch (e) {}
 if (!BEDRIJF[bedrijf]) bedrijf = "";
-const bewaar = () => { try { localStorage.setItem("mv-tab", tab); localStorage.setItem("mv-bedrijf", bedrijf); } catch (e) {} };
+const bewaar = () => { try { localStorage.setItem("mv-tab", tab); localStorage.setItem("mv-bedrijf", bedrijf); localStorage.setItem("mv-weergave", weergave); } catch (e) {} };
 const logo = b => `<span class="logo"><img src="${BEDRIJF[b].logo}" alt=""><b>${esc(BEDRIJF[b].naam)}</b></span>`;
 document.addEventListener("error", ev => { if (ev.target.tagName === "IMG") ev.target.closest(".logo")?.classList.add("geenlogo"); }, true);
 let voorstellen = [], beslissingen = [], status = {}, sb = null, timer = null;
+let weergave = "mail", fvragen = [], fkeuzes = [], fmeld = [], fbKlaar = true;
+try { weergave = localStorage.getItem("mv-weergave") === "factuur" ? "factuur" : "mail"; } catch (e) {}
+const flokaal = {}, fopen = {};
+const FB_BEDRIJF = {LL: "lunchlevering", KM: "koeman"};
+const FB_NAAM = {lunchlevering: "Facturatie · Exact", koeman: "Facturatie · SnelStart"};
 const lokaal = {}, open = {}, volledig = {};
 
 function tijd(iso) {
@@ -108,12 +113,86 @@ function kaart(v) {
   </article>`;
 }
 
+function fuitslag(nr) {
+  const l = flokaal[nr];
+  if (l?.fout) return {k: "fout", t: l.fout};
+  const k = fkeuzes.find(x => x.nr === nr);
+  if (l && !k) return {k: "", t: "Je keuze wordt doorgegeven…"};
+  if (!k || (l && l.id && k.id !== l.id)) return l ? {k: "", t: "Je keuze wordt doorgegeven…"} : null;
+  if (!k.status) return {k: "", t: "Je keuze wordt verwerkt door de pc…"};
+  return {k: k.status === "verwerkt" ? "goed" : "fout", t: k.resultaat || k.status};
+}
+
+function factuurKaart(q) {
+  const c = bedrijf === "KM" ? "gI" : "gV";
+  const oud = parseFloat(q.oud_uren) > 24;
+  const u = fuitslag(q.nr);
+  const bezig = u && u.k !== "fout";
+  const f = fopen[q.nr] || {};
+  const opties = q.opties || [];
+  let form = "";
+  if (f.zeker !== undefined) {
+    const o = opties[f.zeker] || {};
+    form = `<div class="form"><p>${oud ? `Deze vraag is ${Math.round(q.oud_uren)} uur oud. ` : ""}Zeker: ${esc(q.nr)} → ${esc(o.label)}?${o.bevestig ? " Dit wordt echt uitgevoerd." : ""}</p>
+      <div class="rij"><button class="ja" data-fa="zeker" data-nr="${esc(q.nr)}" data-i="${f.zeker}">Ja, ${esc(o.label)}</button><button data-fa="sluit" data-nr="${esc(q.nr)}">Annuleren</button></div></div>`;
+  } else if (f.eigen) {
+    form = `<div class="form"><p>Eigen antwoord voor ${esc(q.nr)}, bijvoorbeeld een PO-nummer.</p>
+      <textarea id="ft-${esc(q.nr)}" maxlength="2000"></textarea>
+      <div class="rij"><button data-fa="stuur-eigen" data-nr="${esc(q.nr)}">Doorgeven</button><button data-fa="sluit" data-nr="${esc(q.nr)}">Annuleren</button></div></div>`;
+  }
+  const knoppen = bezig ? "" : `<div class="knoppen">${opties.map((o, i) =>
+      `<button class="${o.bevestig ? "ja" : ""}" data-fa="kies" data-nr="${esc(q.nr)}" data-i="${i}">${esc(o.label)}</button>`).join("")}
+    ${q.vrij ? `<button data-fa="eigen" data-nr="${esc(q.nr)}">Eigen antwoord…</button>` : ""}</div>`;
+  return `<article class="${c}" id="f-${esc(q.nr)}">
+    <div class="kop"><span class="lab">${esc(FB_NAAM[q.bedrijf] || "Facturatie")}</span><span class="nr">${esc(q.nr)}</span>
+      <span class="klein">${q.versie ? esc(tijd(q.versie)) : ""}${oud ? " · " + Math.round(q.oud_uren) + " uur oud" : ""}</span>
+      <span class="ond">${esc(q.titel)}</span></div>
+    ${q.tekst ? `<div class="blok"><div class="mail">${esc(q.tekst)}</div></div>` : ""}
+    ${opties.some(o => o.bevestig) ? `<div class="robot">Knoppen in kleur worden echt uitgevoerd (Exact of SnelStart). Je krijgt eerst nog een "Zeker?".</div>` : ""}
+    ${u ? `<div class="uitslag ${u.k}">${esc(u.t)}</div>` : ""}
+    ${knoppen}${bezig ? "" : form}
+  </article>`;
+}
+
+function tekenFactuur(lijst) {
+  if (!fbKlaar) {
+    $("#lijst").innerHTML = `<p class="leeg">Het tabblad Facturatie is nog niet ingesteld in de database.</p>`;
+    $("#fbmeld").innerHTML = ""; return;
+  }
+  const extra = fkeuzes.filter(k => !lijst.some(q => q.nr === k.nr) && flokaal[k.nr] && !k.status);
+  $("#lijst").innerHTML = lijst.length
+    ? `<section class="box ${bedrijf === "KM" ? "gI" : "gV"}"><h2><span>${esc(FB_NAAM[FB_BEDRIJF[bedrijf]])}</span><span class="adres">vragen van de facturatie-bot</span><span class="n">${lijst.length}</span></h2>${lijst.map(factuurKaart).join("")}</section>`
+    : `<p class="leeg klaar">Geen open factuurvragen${extra.length ? "; je laatste keuze wordt nog verwerkt" : ""}.</p>`;
+  const recent = fkeuzes.filter(k => k.status).slice(0, 15);
+  const meld = fmeld.filter(m => !m.bedrijf || m.bedrijf === FB_BEDRIJF[bedrijf]).slice(0, 15);
+  $("#fbmeld").innerHTML = `
+    ${recent.length ? `<details class="af"><summary>Laatste keuzes</summary>${recent.map(k => `<div class="afrij ${k.status === "verwerkt" ? "gV" : "gA"}"><b>${esc(k.nr)}</b>${esc(k.resultaat || k.status)}<div class="klein">${esc(tijd(k.verwerkt_om || k.om))}</div></div>`).join("")}</details>` : ""}
+    ${meld.length ? `<details class="af"><summary>Meldingen</summary>${meld.map(m => `<div class="afrij"><b>${esc(m.titel)}</b><div class="klein">${esc(tijd(m.om))}</div>${m.tekst ? `<details><summary>Lezen</summary><div class="antw">${esc(m.tekst)}</div></details>` : ""}</div>`).join("")}</details>` : ""}`;
+}
+
+async function fstuur(nr, i, tekst, zeker) {
+  const q = fvragen.find(x => x.nr === nr);
+  if (!q || !sb) return;
+  flokaal[nr] = {id: null};
+  delete fopen[nr];
+  teken();
+  const {data, error} = await sb.from("factuurkeuzes")
+    .insert({nr, keuze: i, tekst: tekst || "", versie: q.versie || "", zeker: !!zeker}).select("id").single();
+  if (error) {
+    flokaal[nr].fout = /JWT|session|auth/i.test(error.message || "")
+      ? "Je bent uitgelogd. Log opnieuw in en probeer het nog eens."
+      : "Doorgeven lukte niet: " + (error.message || "onbekende fout");
+  } else { flokaal[nr].id = data.id; laad(); }
+  teken();
+}
+
 function teken() {
   const openLijst = voorstellen.filter(v => v.status !== "afgehandeld");
   $("#wissel").hidden = !bedrijf;
   $("#nav").hidden = !bedrijf;
   $("#afblok").hidden = !bedrijf;
   if (!bedrijf) {
+    $("#fbmeld").innerHTML = "";
     $("#lijst").innerHTML = `<div class="kies"><h2>Kies een bedrijf</h2>${Object.keys(BEDRIJF).map(b => {
       const n = openLijst.filter(v => BEDRIJF[b].groepen.includes(v.groep)).length;
       return `<button class="bedrijf ${BEDRIJF[b].c}" data-bedrijf="${b}">${logo(b)}<span class="tel">${n} open</span>
@@ -124,11 +203,17 @@ function teken() {
   const mijn = BEDRIJF[bedrijf].groepen;
   if (tab !== "alles" && !mijn.includes(tab)) tab = "alles";
   $("#wissel").innerHTML = `${logo(bedrijf)}<span class="wis">Wissel</span>`;
-  $("#tabs").innerHTML = GROEPEN.filter(g => g.k === "alles" || mijn.includes(g.k)).map(g => {
+  const fMijn = fvragen.filter(q => q.bedrijf === FB_BEDRIJF[bedrijf]);
+  const nMail = openLijst.filter(v => mijn.includes(v.groep)).length;
+  const wissel = `<span class="weergave"><button data-weergave="mail" aria-pressed="${weergave === "mail"}">Mail<span class="n">${nMail}</span></button><button data-weergave="factuur" aria-pressed="${weergave === "factuur"}">Facturatie<span class="n">${fMijn.length}</span></button></span>`;
+  $("#afblok").hidden = weergave !== "mail";
+  if (weergave === "factuur") { $("#tabs").innerHTML = wissel; return tekenFactuur(fMijn); }
+  $("#tabs").innerHTML = wissel + GROEPEN.filter(g => g.k === "alles" || mijn.includes(g.k)).map(g => {
     const n = openLijst.filter(v => mijn.includes(v.groep) && (g.k === "alles" || v.groep === g.k)).length;
     const t = g.k === "alles" ? "Alles" : NAAM[g.k].split(" · ")[1];
     return `<button class="${g.c}" data-tab="${g.k}" aria-pressed="${tab === g.k}">${esc(t)}<span class="n">${n}</span></button>`;
   }).join("");
+  $("#fbmeld").innerHTML = "";
   const zicht = openLijst.filter(v => mijn.includes(v.groep) && (tab === "alles" || v.groep === tab))
     .sort((a, b) => (b.versie || "").localeCompare(a.versie || ""));
   const sectie = g => {
@@ -170,6 +255,25 @@ document.addEventListener("click", ev => {
   if (t.dataset.tab) { tab = t.dataset.tab; bewaar(); teken(); scrollTo({top:0}); return; }
   if (t.dataset.bedrijf) { bedrijf = t.dataset.bedrijf; tab = "alles"; bewaar(); teken(); scrollTo({top:0}); return; }
   if (t.id === "wissel") { bedrijf = ""; bewaar(); teken(); scrollTo({top:0}); return; }
+  if (t.dataset.weergave) { weergave = t.dataset.weergave; bewaar(); teken(); scrollTo({top:0}); return; }
+  if (t.dataset.fa) {
+    const nr = t.dataset.nr, i = parseInt(t.dataset.i, 10), q = fvragen.find(x => x.nr === nr);
+    if (!q) return;
+    const fa = t.dataset.fa;
+    if (flokaal[nr]?.fout) delete flokaal[nr];
+    if (fa === "kies") {
+      const o = (q.opties || [])[i];
+      if (!o) return;
+      if (o.bevestig || parseFloat(q.oud_uren) > 24) fopen[nr] = {zeker: i}; else return fstuur(nr, i, "", false);
+    } else if (fa === "zeker") return fstuur(nr, i, "", true);
+    else if (fa === "eigen") fopen[nr] = {eigen: true};
+    else if (fa === "stuur-eigen") {
+      const w = (document.getElementById("ft-" + nr)?.value || "").trim();
+      if (w.length < 2) return;
+      return fstuur(nr, -1, w, true);
+    } else if (fa === "sluit") delete fopen[nr];
+    teken(); return;
+  }
   const nr = t.dataset.nr, a = t.dataset.a;
   if (!a) return;
   const v = voorstellen.find(x => x.nr === nr);
@@ -261,11 +365,16 @@ document.addEventListener("submit", async ev => {
 $("#uit").addEventListener("click", async () => { clearInterval(timer); await sb.auth.signOut(); inlogScherm(); });
 
 async function laad() {
-  const [v, b, s] = await Promise.all([
+  const [v, b, s, fv, fk, fm] = await Promise.all([
     sb.from("voorstellen").select("*"),
     sb.from("beslissingen").select("id,nr,status,resultaat,om").order("om", {ascending: false}).limit(200),
-    sb.from("status").select("sleutel,waarde")
+    sb.from("status").select("sleutel,waarde"),
+    sb.from("factuurvragen").select("*").order("nr"),
+    sb.from("factuurkeuzes").select("id,nr,status,resultaat,om,verwerkt_om").order("om", {ascending: false}).limit(100),
+    sb.from("factuurmeldingen").select("*").order("om", {ascending: false}).limit(30)
   ]);
+  fbKlaar = !(fv.error || fk.error || fm.error);
+  if (fbKlaar) { fvragen = fv.data || []; fkeuzes = fk.data || []; fmeld = fm.data || []; }
   const fout = v.error || b.error || s.error;
   if (fout) {
     if (/JWT|expired|aal/i.test(fout.message || "")) return verder();

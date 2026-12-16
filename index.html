@@ -141,6 +141,9 @@ button.bedrijf .logo.geenlogo b{font-size:26px;color:var(--g)}
 button.bedrijf .tel{font-size:14px;font-weight:700;color:var(--g);background:color-mix(in srgb,var(--g) 13%,transparent);border-radius:999px;padding:4px 14px}
 @media (min-width:640px){.kies{grid-template-columns:1fr 1fr;gap:18px}.kies h2{grid-column:1/-1}header{padding-top:20px}#pc{flex-basis:auto;order:0}}
 
+.weergave{flex:none;display:inline-flex;gap:2px;margin-right:10px;padding-right:10px;border-right:1px solid var(--lijn2)}
+.weergave button{font-weight:700}
+nav button[class=""]::before{display:none}
 /* ---- luxe laag ---- */
 :root{--bg:light-dark(#f6f3ec,#0b0b0d);--bg2:light-dark(#efeae0,#141417);--kaart:light-dark(#fffdf9,#151518);--kaart2:light-dark(#faf7f1,#1b1b1f);
 --ink:light-dark(#16140f,#efe9dd);--zacht:light-dark(#77705f,#9c9586);--lijn:light-dark(#e8e1d3,#26252a);--lijn2:light-dark(#d9d0bd,#34323a);
@@ -210,12 +213,13 @@ details.af summary{font-family:var(--serif);font-size:20px;color:var(--ink)}
 <main>
 <div id="meld"></div>
 <div id="lijst"><p class="leeg">Voorstellen laden…</p></div>
+<div id="fbmeld"></div>
 <details class="af" id="afblok"><summary>Afgehandeld, laatste 7 dagen</summary><div id="af"></div></details>
 </main>
 </div>
 <div id="inlog"></div>
 <script src="supabase.js"></script>
-<script src="config.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
