@@ -1,16 +1,25 @@
 {
 const GROEPEN = [
   {k:"alles", t:"Alles", c:""},
-  {k:"V", t:"Lunchlevering bestellingen", c:"ll"},
-  {k:"I", t:"Koeman info", c:"km"},
-  {k:"A", t:"Lunchlevering admin", c:"ll"},
-  {k:"K", t:"Koeman admin", c:"km"}
+  {k:"V", t:"LL bestellingen", c:"gV"},
+  {k:"A", t:"LL admin", c:"gA"},
+  {k:"I", t:"Koeman info", c:"gI"},
+  {k:"K", t:"Koeman admin", c:"gK"}
 ];
-const NAAM = {V:"Lunchlevering · Bestellingen", I:"Koeman · info@", A:"Lunchlevering · Administratie", K:"Koeman · Administratie"};
+const NAAM = {V:"Lunchlevering · Bestellingen", I:"Koeman · Info", A:"Lunchlevering · Administratie", K:"Koeman · Administratie"};
+const BOX = {V:"bestelling@lunchlevering.nl", I:"info@koemancatering.nl", A:"admin@lunchlevering.nl", K:"admin@koemancatering.nl"};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let tab = "alles";
-try { tab = localStorage.getItem("mv-tab") || "alles"; } catch (e) {}
+const BEDRIJF = {
+  LL: {naam:"Lunchlevering", logo:"logo-lunchlevering.png", groepen:["V","A"], c:"gV"},
+  KM: {naam:"Koeman Catering", logo:"logo-koeman.png", groepen:["I","K"], c:"gI"}
+};
+let tab = "alles", bedrijf = "";
+try { tab = localStorage.getItem("mv-tab") || "alles"; bedrijf = localStorage.getItem("mv-bedrijf") || ""; } catch (e) {}
+if (!BEDRIJF[bedrijf]) bedrijf = "";
+const bewaar = () => { try { localStorage.setItem("mv-tab", tab); localStorage.setItem("mv-bedrijf", bedrijf); } catch (e) {} };
+const logo = b => `<span class="logo"><img src="${BEDRIJF[b].logo}" alt=""><b>${esc(BEDRIJF[b].naam)}</b></span>`;
+document.addEventListener("error", ev => { if (ev.target.tagName === "IMG") ev.target.closest(".logo")?.classList.add("geenlogo"); }, true);
 let voorstellen = [], beslissingen = [], status = {}, sb = null, timer = null;
 const lokaal = {}, open = {}, volledig = {};
 
@@ -101,15 +110,35 @@ function kaart(v) {
 
 function teken() {
   const openLijst = voorstellen.filter(v => v.status !== "afgehandeld");
-  $("#tabs").innerHTML = GROEPEN.map(g => {
-    const n = g.k === "alles" ? openLijst.length : openLijst.filter(v => v.groep === g.k).length;
-    return `<button class="${g.c}" data-tab="${g.k}" aria-pressed="${tab === g.k}">${esc(g.t)}<span class="n">${n}</span></button>`;
+  $("#wissel").hidden = !bedrijf;
+  $("#nav").hidden = !bedrijf;
+  $("#afblok").hidden = !bedrijf;
+  if (!bedrijf) {
+    $("#lijst").innerHTML = `<div class="kies"><h2>Kies een bedrijf</h2>${Object.keys(BEDRIJF).map(b => {
+      const n = openLijst.filter(v => BEDRIJF[b].groepen.includes(v.groep)).length;
+      return `<button class="bedrijf ${BEDRIJF[b].c}" data-bedrijf="${b}">${logo(b)}<span class="tel">${n} open</span>
+        <span class="klein">${BEDRIJF[b].groepen.map(g => esc(NAAM[g].split(" · ")[1])).join(" en ")}</span></button>`;
+    }).join("")}</div>`;
+    return;
+  }
+  const mijn = BEDRIJF[bedrijf].groepen;
+  if (tab !== "alles" && !mijn.includes(tab)) tab = "alles";
+  $("#wissel").innerHTML = `${logo(bedrijf)}<span class="wis">Wissel</span>`;
+  $("#tabs").innerHTML = GROEPEN.filter(g => g.k === "alles" || mijn.includes(g.k)).map(g => {
+    const n = openLijst.filter(v => mijn.includes(v.groep) && (g.k === "alles" || v.groep === g.k)).length;
+    const t = g.k === "alles" ? "Beide mailboxen" : NAAM[g.k].split(" · ")[1];
+    return `<button class="${g.c}" data-tab="${g.k}" aria-pressed="${tab === g.k}">${esc(t)}<span class="n">${n}</span></button>`;
   }).join("");
-  const zicht = openLijst.filter(v => tab === "alles" || v.groep === tab)
+  const zicht = openLijst.filter(v => mijn.includes(v.groep) && (tab === "alles" || v.groep === tab))
     .sort((a, b) => (b.versie || "").localeCompare(a.versie || ""));
-  $("#lijst").innerHTML = zicht.length ? zicht.map(kaart).join("")
+  const sectie = g => {
+    const rij = zicht.filter(v => v.groep === g.k);
+    if (!rij.length) return "";
+    return `<section class="box ${g.c}"><h2><span>${esc(NAAM[g.k])}</span><span class="adres">${esc(BOX[g.k])}</span><span class="n">${rij.length}</span></h2>${rij.map(kaart).join("")}</section>`;
+  };
+  $("#lijst").innerHTML = zicht.length ? GROEPEN.filter(g => mijn.includes(g.k) && (tab === "alles" || tab === g.k)).map(sectie).join("")
     : `<p class="leeg">Niets om goed te keuren${tab === "alles" ? "" : " in deze mailbox"}.</p>`;
-  const af = voorstellen.filter(v => v.status === "afgehandeld" && (tab === "alles" || v.groep === tab));
+  const af = voorstellen.filter(v => v.status === "afgehandeld" && mijn.includes(v.groep) && (tab === "alles" || v.groep === tab));
   $("#af").innerHTML = af.length ? af.map(v => `<div class="afrij ${kleur(v.groep)}"><b>${esc(v.nr)}</b>${esc(v.onderwerp)}
       <div class="klein">${esc(v.status_tekst)}${v.status_om ? " · " + esc(tijd(v.status_om)) : ""}</div>
       ${v.tekst ? `<details><summary>Tekst</summary><div class="antw">${esc(v.tekst)}</div></details>` : ""}</div>`).join("")
@@ -138,11 +167,9 @@ async function stuur(nr, soort, tekst, zeker) {
 document.addEventListener("click", ev => {
   const t = ev.target.closest("button");
   if (!t) return;
-  if (t.dataset.tab) {
-    tab = t.dataset.tab;
-    try { localStorage.setItem("mv-tab", tab); } catch (e) {}
-    teken(); scrollTo({top:0}); return;
-  }
+  if (t.dataset.tab) { tab = t.dataset.tab; bewaar(); teken(); scrollTo({top:0}); return; }
+  if (t.dataset.bedrijf) { bedrijf = t.dataset.bedrijf; tab = "alles"; bewaar(); teken(); scrollTo({top:0}); return; }
+  if (t.id === "wissel") { bedrijf = ""; bewaar(); teken(); scrollTo({top:0}); return; }
   const nr = t.dataset.nr, a = t.dataset.a;
   if (!a) return;
   const v = voorstellen.find(x => x.nr === nr);
@@ -165,7 +192,7 @@ document.addEventListener("click", ev => {
 
 // ---------------------------------------------------------------- inloggen (Supabase, met code-app)
 const C = window.MV_CONFIG || {};
-function scherm(html) { $("#inlog").innerHTML = html; $("#app").hidden = true; $("#uit").hidden = !html.includes("data-uit"); $("#ververs").hidden = true; }
+function scherm(html) { $("#inlog").innerHTML = html; $("#app").hidden = true; $("#uit").hidden = !html.includes("data-uit"); $("#ververs").hidden = true; $("#wissel").hidden = true; }
 function inlogScherm(fout) {
   scherm(`<form class="inlog" id="f-inlog"><h2>Inloggen</h2><p>Alleen voor de eigenaar.</p>
     <label for="e">E-mailadres</label><input id="e" type="email" autocomplete="username" required>
