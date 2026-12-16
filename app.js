@@ -1,0 +1,269 @@
+{
+const GROEPEN = [
+  {k:"alles", t:"Alles", c:""},
+  {k:"V", t:"Lunchlevering bestellingen", c:"ll"},
+  {k:"I", t:"Koeman info", c:"km"},
+  {k:"A", t:"Lunchlevering admin", c:"ll"},
+  {k:"K", t:"Koeman admin", c:"km"}
+];
+const NAAM = {V:"Lunchlevering · Bestellingen", I:"Koeman · info@", A:"Lunchlevering · Administratie", K:"Koeman · Administratie"};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let tab = "alles";
+try { tab = localStorage.getItem("mv-tab") || "alles"; } catch (e) {}
+let voorstellen = [], beslissingen = [], status = {}, sb = null, timer = null;
+const lokaal = {}, open = {}, volledig = {};
+
+function tijd(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return iso || "";
+  const vandaag = new Date().toDateString() === d.toDateString();
+  return vandaag ? d.toLocaleTimeString("nl-NL", {hour:"2-digit", minute:"2-digit"})
+                 : d.toLocaleString("nl-NL", {weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
+}
+function kleur(g) { return (GROEPEN.find(x => x.k === g) || {}).c || ""; }
+
+function melding(tekst, fout) {
+  $("#meld").innerHTML = tekst ? `<div class="melding${fout ? " fout" : ""}">${esc(tekst)}</div>` : "";
+}
+
+function toonStatus() {
+  const el = $("#pc");
+  if (!status.laatste_ronde) { el.textContent = "Wachten op de pc…"; return; }
+  const min = (Date.now() - new Date(status.laatste_ronde)) / 60000;
+  el.className = min > 5 ? "oud" : "";
+  el.textContent = min > 5
+    ? `De pc heeft sinds ${tijd(status.laatste_ronde)} niets doorgegeven. Je keuzes worden verwerkt zodra hij weer aan staat.`
+    : `Pc bijgewerkt om ${tijd(status.laatste_ronde)}`;
+}
+
+function uitslagVan(nr) {
+  const l = lokaal[nr];
+  if (!l) return null;
+  if (l.fout) return {k:"fout", t:l.fout};
+  const b = beslissingen.find(x => x.id === l.id);
+  if (!l.id) return {k:"", t:"Bezig met doorgeven…"};
+  if (!b || !b.status) return {k:"", t:"Doorgegeven. De pc verwerkt het binnen een minuut…"};
+  if (b.status === "geweigerd") return {k:"fout", t:b.resultaat};
+  if (b.status === "doorgegeven") return {k:"", t:b.resultaat || "Doorgegeven, wordt verwerkt…"};
+  const t = b.resultaat || "Verwerkt.";
+  return {k: /^⚠️|NIET|gewijzigd/.test(t) ? "fout" : "goed", t};
+}
+
+function kaart(v) {
+  const c = kleur(v.groep);
+  const u = uitslagVan(v.nr);
+  const bezig = v.status === "bezig" || (u && u.k !== "fout");
+  const oud = parseFloat(v.oud_uren) > 24;
+  const mail = v.klant_mail || "";
+  const lang = mail.length > 260;
+  const zelfde = voorstellen.filter(x => x.status === "open" && x.groep === v.groep && x.nr !== v.nr);
+  const f = open[v.nr];
+  let form = "";
+  if (f === "aanpassen") form = `<div class="form"><p>Wat moet er anders? Claude maakt een nieuwe versie.</p>
+    <textarea id="t-${esc(v.nr)}" placeholder="Bijvoorbeeld: zeg dat we om 10 uur leveren"></textarea>
+    <div class="rij"><button data-a="stuur-aanpassing" data-nr="${esc(v.nr)}">Naar Claude sturen</button><button data-a="sluit" data-nr="${esc(v.nr)}">Annuleren</button></div></div>`;
+  if (f === "tekst") form = `<div class="form"><p>Schrijf zelf de tekst. Je krijgt hem daarna nog één keer te zien om goed te keuren.</p>
+    <textarea id="t-${esc(v.nr)}" style="min-height:220px">${esc(v.tekst)}</textarea>
+    <div class="rij"><button data-a="stuur-tekst" data-nr="${esc(v.nr)}">Tekst opslaan</button><button data-a="sluit" data-nr="${esc(v.nr)}">Annuleren</button></div></div>`;
+  if (f === "nee") form = `<div class="form"><p>${esc(v.nr)} niet versturen?</p>
+    <div class="rij"><button class="nee" data-a="bevestig-nee" data-nr="${esc(v.nr)}">Ja, niet versturen</button><button data-a="sluit" data-nr="${esc(v.nr)}">Terug</button></div></div>`;
+  if (f === "oud") form = `<div class="form"><p>Dit voorstel is ${Math.round(v.oud_uren)} uur oud. Klopt het nog?</p>
+    <div class="rij"><button class="ja" data-a="bevestig-akkoord" data-nr="${esc(v.nr)}">Ja, toch versturen</button><button data-a="sluit" data-nr="${esc(v.nr)}">Terug</button></div></div>`;
+  if (f === "samen") form = `<div class="form"><p>Samenvoegen met welk voorstel?</p>
+    <select id="s-${esc(v.nr)}">${zelfde.map(x => `<option value="${esc(x.nr)}">${esc(x.nr)} · ${esc(x.onderwerp)} · ${esc(x.klant_van)}</option>`).join("")}</select>
+    <div class="rij"><button data-a="stuur-samen" data-nr="${esc(v.nr)}">Samenvoegen</button><button data-a="sluit" data-nr="${esc(v.nr)}">Annuleren</button></div></div>`;
+  if (f === "meer") form = `<div class="form"><div class="rij">
+    <button data-a="tekst" data-nr="${esc(v.nr)}">Zelf tekst schrijven</button>
+    ${zelfde.length ? `<button data-a="samen" data-nr="${esc(v.nr)}">Samenvoegen met…</button>` : ""}
+    <button data-a="sluit" data-nr="${esc(v.nr)}">Sluiten</button></div></div>`;
+  const knoppen = bezig ? "" : `<div class="knoppen">
+    ${v.alleen_tonen ? "" : `<button class="ja" data-a="akkoord" data-nr="${esc(v.nr)}">Akkoord, versturen</button>`}
+    <button data-a="aanpassen" data-nr="${esc(v.nr)}">Aanpassen</button>
+    <button class="nee" data-a="nee" data-nr="${esc(v.nr)}">Niet versturen</button>
+    <button data-a="meer" data-nr="${esc(v.nr)}" aria-label="Meer opties">Meer…</button></div>`;
+  return `<article class="${c}" id="k-${esc(v.nr)}">
+    <div class="kop"><span class="lab">${esc(NAAM[v.groep] || v.mailbox)}</span><span class="nr">${esc(v.nr)}</span>
+      <span class="klein">${esc(v.klant_van)}${v.klant_datum ? " · " + esc(tijd(v.klant_datum)) : ""}</span>
+      <span class="ond">${esc(v.onderwerp)}</span>
+      ${v.aan ? `<span class="klein">Aan: ${esc(v.aan)}</span>` : ""}</div>
+    ${v.let_op ? `<div class="letop">${esc(v.let_op)}</div>` : ""}
+    ${v.alleen_tonen ? `<div class="letop">Alleen ter info, nog niet goed te keuren.</div>` : ""}
+    ${v.auto_proef ? `<div class="robot">Automatisch bevestigen: ${esc(v.auto_proef)}</div>` : ""}
+    ${mail ? `<div class="blok"><h3>Mail van de klant</h3><div class="mail${lang && !volledig[v.nr] ? " dicht" : ""}">${esc(mail)}</div>
+      ${lang ? `<button class="meer" data-a="mail" data-nr="${esc(v.nr)}">${volledig[v.nr] ? "Minder tonen" : "Hele mail lezen"}</button>` : ""}</div>` : ""}
+    <div class="blok"><h3>Ons antwoord</h3><div class="antw">${esc(v.tekst)}</div></div>
+    ${v.acties ? `<div class="blok"><h3>Wat er daarna gebeurt</h3><div class="acties">${esc(v.acties)}</div></div>` : ""}
+    ${u ? `<div class="uitslag ${u.k}">${esc(u.t)}</div>` : (v.status === "bezig" ? `<div class="uitslag">Je keuze wordt verwerkt…</div>` : "")}
+    ${knoppen}${bezig ? "" : form}
+  </article>`;
+}
+
+function teken() {
+  const openLijst = voorstellen.filter(v => v.status !== "afgehandeld");
+  $("#tabs").innerHTML = GROEPEN.map(g => {
+    const n = g.k === "alles" ? openLijst.length : openLijst.filter(v => v.groep === g.k).length;
+    return `<button class="${g.c}" data-tab="${g.k}" aria-pressed="${tab === g.k}">${esc(g.t)}<span class="n">${n}</span></button>`;
+  }).join("");
+  const zicht = openLijst.filter(v => tab === "alles" || v.groep === tab)
+    .sort((a, b) => (b.versie || "").localeCompare(a.versie || ""));
+  $("#lijst").innerHTML = zicht.length ? zicht.map(kaart).join("")
+    : `<p class="leeg">Niets om goed te keuren${tab === "alles" ? "" : " in deze mailbox"}.</p>`;
+  const af = voorstellen.filter(v => v.status === "afgehandeld" && (tab === "alles" || v.groep === tab));
+  $("#af").innerHTML = af.length ? af.map(v => `<div class="afrij ${kleur(v.groep)}"><b>${esc(v.nr)}</b>${esc(v.onderwerp)}
+      <div class="klein">${esc(v.status_tekst)}${v.status_om ? " · " + esc(tijd(v.status_om)) : ""}</div>
+      ${v.tekst ? `<details><summary>Tekst</summary><div class="antw">${esc(v.tekst)}</div></details>` : ""}</div>`).join("")
+    : `<p class="klein">Nog niets afgehandeld.</p>`;
+}
+
+async function stuur(nr, soort, tekst, zeker) {
+  const v = voorstellen.find(x => x.nr === nr);
+  if (!v || !sb) return;
+  lokaal[nr] = {id: null, soort};
+  delete open[nr];
+  teken();
+  const {data, error} = await sb.from("beslissingen")
+    .insert({nr, soort, tekst: tekst || "", versie: v.versie || "", zeker: !!zeker}).select("id").single();
+  if (error) {
+    lokaal[nr].fout = /JWT|session|auth/i.test(error.message || "")
+      ? "Je bent uitgelogd. Log opnieuw in en probeer het nog eens."
+      : "Doorgeven lukte niet: " + (error.message || "onbekende fout");
+  } else {
+    lokaal[nr].id = data.id;
+    laad();
+  }
+  teken();
+}
+
+document.addEventListener("click", ev => {
+  const t = ev.target.closest("button");
+  if (!t) return;
+  if (t.dataset.tab) {
+    tab = t.dataset.tab;
+    try { localStorage.setItem("mv-tab", tab); } catch (e) {}
+    teken(); scrollTo({top:0}); return;
+  }
+  const nr = t.dataset.nr, a = t.dataset.a;
+  if (!a) return;
+  const v = voorstellen.find(x => x.nr === nr);
+  
+  if (!v) return;
+  const waarde = () => (document.getElementById("t-" + nr)?.value || "").trim();
+  if (a === "mail") volledig[nr] = !volledig[nr];
+  else if (a === "sluit") delete open[nr];
+  else if (a === "akkoord") { if (parseFloat(v.oud_uren) > 24) open[nr] = "oud"; else return stuur(nr, "akkoord"); }
+  else if (a === "bevestig-akkoord") return stuur(nr, "akkoord", "", true);
+  else if (a === "nee" || a === "aanpassen" || a === "tekst" || a === "samen" || a === "meer") open[nr] = a;
+  else if (a === "bevestig-nee") return stuur(nr, "nee");
+  else if (a === "stuur-aanpassing") { if (waarde().length < 3) return; return stuur(nr, "aanpassing", waarde()); }
+  else if (a === "stuur-tekst") { if (waarde().length < 10) return; return stuur(nr, "tekst", waarde()); }
+  else if (a === "stuur-samen") return stuur(nr, "samenvoegen", document.getElementById("s-" + nr)?.value || "");
+  if (lokaal[nr]?.fout && a !== "mail") delete lokaal[nr];
+  teken();
+});
+
+
+// ---------------------------------------------------------------- inloggen (Supabase, met code-app)
+const C = window.MV_CONFIG || {};
+function scherm(html) { $("#inlog").innerHTML = html; $("#app").hidden = true; $("#uit").hidden = !html.includes("data-uit"); }
+function inlogScherm(fout) {
+  scherm(`<form class="inlog" id="f-inlog"><h2>Inloggen</h2><p>Alleen voor de eigenaar.</p>
+    <label for="e">E-mailadres</label><input id="e" type="email" autocomplete="username" required>
+    <label for="w">Wachtwoord</label><input id="w" type="password" autocomplete="current-password" required>
+    <button type="submit">Inloggen</button>${fout ? `<p class="fout">${esc(fout)}</p>` : ""}</form>`);
+  $("#e").focus();
+}
+function codeScherm(fout) {
+  scherm(`<form class="inlog" id="f-code" data-uit><h2>Code</h2><p>Vul de 6 cijfers uit je code-app in.</p>
+    <label for="c">Code</label><input id="c" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+    <button type="submit">Bevestigen</button>${fout ? `<p class="fout">${esc(fout)}</p>` : ""}</form>`);
+  $("#c").focus();
+}
+let nieuwFactor = null;
+function koppelScherm(qr, geheim, fout) {
+  scherm(`<form class="inlog" id="f-koppel" data-uit><h2>Code-app koppelen</h2>
+    <p>Eenmalig. Scan dit met een code-app (bijvoorbeeld Google Authenticator of Microsoft Authenticator) en vul de code in.</p>
+    <img class="qr" alt="QR-code voor de code-app" src="${esc(qr)}">
+    <p>Lukt scannen niet? Voer deze sleutel in de app in:</p><code>${esc(geheim)}</code>
+    <label for="c">Code uit de app</label><input id="c" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+    <button type="submit">Koppelen</button>${fout ? `<p class="fout">${esc(fout)}</p>` : ""}</form>`);
+}
+
+async function verder() {
+  const {data: s} = await sb.auth.getSession();
+  if (!s.session) return inlogScherm();
+  const {data: aal, error} = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (error) return inlogScherm("Inloggen lukte niet: " + error.message);
+  if (aal.currentLevel === "aal2") return start();
+  const {data: f} = await sb.auth.mfa.listFactors();
+  const totp = (f?.totp || []).filter(x => x.status === "verified");
+  if (totp.length) return codeScherm();
+  // Nog geen code-app: eerst oude, niet afgemaakte koppelingen opruimen, dan een nieuwe maken.
+  for (const x of (f?.all || []).filter(x => x.status !== "verified")) await sb.auth.mfa.unenroll({factorId: x.id});
+  const {data: e, error: fe} = await sb.auth.mfa.enroll({factorType: "totp", friendlyName: "Telefoon " + new Date().toLocaleDateString("nl-NL")});
+  if (fe) return inlogScherm("Code-app koppelen lukte niet: " + fe.message);
+  nieuwFactor = e.id;
+  koppelScherm(e.totp.qr_code, e.totp.secret);
+}
+
+document.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const f = ev.target, knop = f.querySelector("button"); knop.disabled = true;
+  try {
+    if (f.id === "f-inlog") {
+      const {error} = await sb.auth.signInWithPassword({email: $("#e").value.trim(), password: $("#w").value});
+      if (error) return inlogScherm("E-mailadres of wachtwoord klopt niet.");
+      return verder();
+    }
+    const code = $("#c").value.trim();
+    if (f.id === "f-koppel") {
+      const {error} = await sb.auth.mfa.challengeAndVerify({factorId: nieuwFactor, code});
+      if (error) { knop.disabled = false; f.querySelector(".fout")?.remove(); f.insertAdjacentHTML("beforeend", `<p class="fout">Code klopt niet, probeer de volgende.</p>`); return; }
+      return verder();
+    }
+    if (f.id === "f-code") {
+      const {data: fl} = await sb.auth.mfa.listFactors();
+      const id = (fl?.totp || []).find(x => x.status === "verified")?.id;
+      const {error} = await sb.auth.mfa.challengeAndVerify({factorId: id, code});
+      if (error) return codeScherm("Code klopt niet. Wacht op de volgende code en probeer opnieuw.");
+      return verder();
+    }
+  } finally { knop.disabled = false; }
+});
+
+$("#uit").addEventListener("click", async () => { clearInterval(timer); await sb.auth.signOut(); inlogScherm(); });
+
+async function laad() {
+  const [v, b, s] = await Promise.all([
+    sb.from("voorstellen").select("*"),
+    sb.from("beslissingen").select("id,nr,status,resultaat,om").order("om", {ascending: false}).limit(200),
+    sb.from("status").select("sleutel,waarde")
+  ]);
+  const fout = v.error || b.error || s.error;
+  if (fout) {
+    if (/JWT|expired|aal/i.test(fout.message || "")) return verder();
+    melding("Even geen verbinding. De pagina probeert het vanzelf opnieuw.", false);
+    return;
+  }
+  melding("");
+  voorstellen = (v.data || []).map(x => ({...x, alleen_tonen: x.alleen_tonen ? "ja" : ""}));
+  beslissingen = b.data || [];
+  status = Object.fromEntries((s.data || []).map(x => [x.sleutel, x.waarde]));
+  if (!voorstellen.length && !status.laatste_ronde) melding("Nog geen voorstellen. Kom je hier net? Dan staat je account misschien nog niet op de toegangslijst van de pc.", false);
+  teken(); toonStatus();
+}
+function start() {
+  $("#inlog").innerHTML = ""; $("#app").hidden = false; $("#uit").hidden = false;
+  laad();
+  clearInterval(timer); timer = setInterval(() => { if (!document.hidden) laad(); }, 20000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#app").hidden) laad(); });
+setInterval(() => { if (!$("#app").hidden) toonStatus(); }, 60000);
+
+if (!window.supabase || !C.url || !C.key) {
+  scherm(`<div class="inlog"><h2>Nog niet ingesteld</h2><p>De koppeling met Supabase ontbreekt (config.js).</p></div>`);
+} else {
+  sb = window.supabase.createClient(C.url, C.key, {auth: {persistSession: true, autoRefreshToken: true}});
+  verder();
+}
+}
