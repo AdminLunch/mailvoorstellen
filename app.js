@@ -165,7 +165,7 @@ document.addEventListener("click", ev => {
 
 // ---------------------------------------------------------------- inloggen (Supabase, met code-app)
 const C = window.MV_CONFIG || {};
-function scherm(html) { $("#inlog").innerHTML = html; $("#app").hidden = true; $("#uit").hidden = !html.includes("data-uit"); }
+function scherm(html) { $("#inlog").innerHTML = html; $("#app").hidden = true; $("#uit").hidden = !html.includes("data-uit"); $("#ververs").hidden = true; }
 function inlogScherm(fout) {
   scherm(`<form class="inlog" id="f-inlog"><h2>Inloggen</h2><p>Alleen voor de eigenaar.</p>
     <label for="e">E-mailadres</label><input id="e" type="email" autocomplete="username" required>
@@ -253,12 +253,16 @@ async function laad() {
   teken(); toonStatus();
 }
 function start() {
-  $("#inlog").innerHTML = ""; $("#app").hidden = false; $("#uit").hidden = false;
+  $("#inlog").innerHTML = ""; $("#app").hidden = false; $("#uit").hidden = false; $("#ververs").hidden = false;
   laad();
   clearInterval(timer); timer = setInterval(() => { if (!document.hidden) laad(); }, 20000);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#app").hidden) laad(); });
 setInterval(() => { if (!$("#app").hidden) toonStatus(); }, 60000);
+$("#ververs").addEventListener("click", async () => {
+  const k = $("#ververs"); k.disabled = true; k.textContent = "Bezig…";
+  try { await laad(); } finally { k.disabled = false; k.textContent = "Vernieuwen"; }
+});
 
 if (!window.supabase || !C.url || !C.key) {
   scherm(`<div class="inlog"><h2>Nog niet ingesteld</h2><p>De koppeling met Supabase ontbreekt (config.js).</p></div>`);
