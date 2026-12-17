@@ -22,7 +22,12 @@ const logo = b => `<span class="logo"><img src="${BEDRIJF[b].logo}" alt=""><b>${
 document.addEventListener("error", ev => { if (ev.target.tagName === "IMG") ev.target.closest(".logo")?.classList.add("geenlogo"); }, true);
 let voorstellen = [], beslissingen = [], status = {}, sb = null, timer = null;
 let weergave = "mail", fvragen = [], fkeuzes = [], fmeld = [], fbKlaar = true;
-try { weergave = localStorage.getItem("mv-weergave") === "factuur" ? "factuur" : "mail"; } catch (e) {}
+let acties = [], berichten = [], opdrachten = [], abKlaar = true;
+const olokaal = {}, oopen = {};
+try { weergave = localStorage.getItem("mv-weergave") || "mail"; } catch (e) {}
+if (!["mail", "factuur", "acties", "meld"].includes(weergave)) weergave = "mail";
+const DOMEIN = {LL: "lunchlevering", KM: "koeman"};
+const vanBedrijf = mb => !mb || mb.includes(DOMEIN[bedrijf]);
 const flokaal = {}, fopen = {};
 const FB_BEDRIJF = {LL: "lunchlevering", KM: "koeman"};
 const FB_NAAM = {lunchlevering: "Facturatie · Exact", koeman: "Facturatie · SnelStart"};
@@ -187,6 +192,81 @@ async function fstuur(nr, i, tekst, zeker) {
   teken();
 }
 
+function ouitslag(sleutel) {
+  const l = olokaal[sleutel];
+  if (!l) return null;
+  if (l.fout) return {k: "fout", t: l.fout};
+  const o = opdrachten.find(x => x.id === l.id);
+  if (!o) return {k: "", t: "Wordt doorgegeven…"};
+  if (!o.status) return {k: "", t: "Wordt verwerkt door de pc…"};
+  return {k: o.status === "verwerkt" ? "goed" : "fout", t: o.resultaat || o.status};
+}
+async function ostuur(sleutel, soort, nr, tekst) {
+  if (!sb) return;
+  olokaal[sleutel] = {id: null};
+  delete oopen[sleutel];
+  teken();
+  const {data, error} = await sb.from("opdrachten").insert({soort, nr: nr || "", tekst: tekst || ""}).select("id").single();
+  if (error) olokaal[sleutel].fout = /JWT|session|auth/i.test(error.message || "")
+      ? "Je bent uitgelogd. Log opnieuw in en probeer het nog eens." : "Doorgeven lukte niet: " + (error.message || "onbekende fout");
+  else { olokaal[sleutel].id = data.id; laad(); }
+  teken();
+}
+const DAGEN = iso => { const d = (Date.now() - new Date(iso)) / 864e5; return isNaN(d) ? "" : d < 1 ? "vandaag" : Math.floor(d) + (Math.floor(d) === 1 ? " dag" : " dagen"); };
+const SOORT = {financieel: "Financieel", taak: "Taak", mailbestelling: "Bestelmail", besluit: "Besluit"};
+function actieKaart(a) {
+  const c = a.kanaal === "admin" ? (bedrijf === "KM" ? "gK" : "gA") : (bedrijf === "KM" ? "gI" : "gV");
+  const u = ouitslag(a.nr), bezig = u && !u.k, f = oopen[a.nr];
+  const wacht = a.status === "wacht_akkoord";
+  let form = "";
+  if (f === "klaar") form = `<div class="form"><p>${esc(a.nr)} afvinken als klaar?</p><div class="rij"><button class="ja" data-oa="bev-klaar" data-nr="${esc(a.nr)}">Ja, klaar</button><button data-oa="sluit" data-nr="${esc(a.nr)}">Terug</button></div></div>`;
+  if (f === "akkoord") form = `<div class="form"><p>Akkoord: Claude voert ${esc(a.nr)} uit${a.soort === "financieel" ? " (financieel)" : ""}?</p><div class="rij"><button class="ja" data-oa="bev-akkoord" data-nr="${esc(a.nr)}">Ja, uitvoeren</button><button data-oa="sluit" data-nr="${esc(a.nr)}">Terug</button></div></div>`;
+  if (f === "nee") form = `<div class="form"><p>${esc(a.nr)} niet uitvoeren?</p><div class="rij"><button class="nee" data-oa="bev-nee" data-nr="${esc(a.nr)}">Ja, niet uitvoeren</button><button data-oa="sluit" data-nr="${esc(a.nr)}">Terug</button></div></div>`;
+  const knoppen = bezig ? "" : wacht
+    ? `<div class="knoppen"><button class="ja" data-oa="akkoord" data-nr="${esc(a.nr)}">Akkoord</button><button class="nee" data-oa="nee" data-nr="${esc(a.nr)}">Niet doen</button></div>`
+    : `<div class="knoppen"><button class="ja" data-oa="klaar" data-nr="${esc(a.nr)}">Klaar</button><button class="nee" data-oa="nee" data-nr="${esc(a.nr)}">Vervalt</button></div>`;
+  return `<article class="${c}"><div class="kop"><span class="lab">${esc(SOORT[a.soort] || a.soort || "Actie")}${a.kanaal === "admin" ? " · admin" : ""}</span><span class="nr">${esc(a.nr)}</span>
+      <span class="klein">${esc(DAGEN(a.aangemaakt))}${a.door === "claude" ? " · Claude doet dit" : ""}${a.mailbox ? " · " + esc(a.mailbox) : ""}</span></div>
+    <div class="blok"><div class="antw">${esc(a.tekst)}</div></div>
+    ${wacht ? `<div class="letop">Wacht op jouw akkoord.</div>` : ""}
+    ${u ? `<div class="uitslag ${u.k}">${esc(u.t)}</div>` : ""}${knoppen}${bezig ? "" : form}</article>`;
+}
+function tekenActies(lijst) {
+  $("#fbmeld").innerHTML = "";
+  if (!abKlaar) { $("#lijst").innerHTML = `<p class="leeg">Actiepunten zijn nog niet ingesteld in de database.</p>`; return; }
+  const srt = (x, y) => (y.status === "wacht_akkoord") - (x.status === "wacht_akkoord") || parseInt(y.nr.slice(1)) - parseInt(x.nr.slice(1));
+  const groep = (titel, sub, c, rij) => rij.length ? `<section class="box ${c}"><h2><span>${titel}</span><span class="adres">${sub}</span><span class="n">${rij.length}</span></h2>${rij.sort(srt).map(actieKaart).join("")}</section>` : "";
+  const km = bedrijf === "KM";
+  $("#lijst").innerHTML = lijst.length
+    ? groep("Bestellingen", "actiepunten", km ? "gI" : "gV", lijst.filter(a => a.kanaal !== "admin"))
+      + groep("Administratie", "actiepunten", km ? "gK" : "gA", lijst.filter(a => a.kanaal === "admin"))
+    : `<p class="leeg klaar">Geen open actiepunten.</p>`;
+  const klaar = acties.filter(a => (a.status === "klaar" || a.status === "afgewezen") && vanBedrijf(a.mailbox));
+  if (klaar.length) $("#fbmeld").innerHTML = `<details class="af"><summary>Afgerond, laatste dagen</summary>${klaar.map(a =>
+    `<div class="afrij ${a.status === "klaar" ? "gV" : "gA"}"><b>${esc(a.nr)}</b>${esc(a.tekst)}<div class="klein">${a.status === "klaar" ? "klaar" : "niet uitgevoerd"}${a.uitkomst ? " · " + esc(a.uitkomst) : ""}</div></div>`).join("")}</details>`;
+}
+function tekenMeld() {
+  $("#fbmeld").innerHTML = "";
+  if (!abKlaar) { $("#lijst").innerHTML = `<p class="leeg">Meldingen zijn nog niet ingesteld in de database.</p>`; return; }
+  const aan = status.automatisch !== "uit";
+  const u = ouitslag("auto"), bezig = u && !u.k;
+  const auto = `<article class="${aan ? "gV" : "gA"}"><div class="kop"><span class="lab">Automatisch bevestigen</span>
+      <span class="ond">Staat ${aan ? "AAN" : "UIT"}</span></div>
+    <div class="blok klein">${aan ? "Zekere bestellingen voor bestelling@ en info@ worden zonder voorstel bevestigd. Twijfel komt gewoon als voorstel." : "Alle bestellingen komen als voorstel. Niets gaat automatisch."}</div>
+    ${u ? `<div class="uitslag ${u.k}">${esc(u.t)}</div>` : ""}
+    ${bezig ? "" : `<div class="knoppen"><button class="${aan ? "nee" : "ja"}" data-oa="${aan ? "auto_uit" : "auto_aan"}">${aan ? "Uitzetten" : "Aanzetten"}</button></div>`}</article>`;
+  const uo = ouitslag("opm");
+  const opm = `<article><div class="kop"><span class="lab">Opmerking voor Claude</span></div>
+    <div class="form" style="margin-top:8px"><p>Iets wat Claude moet weten of doen, zonder voorstelnummer.</p><textarea id="opm" maxlength="2000"></textarea>
+    <div class="rij"><button data-oa="opm">Doorgeven</button></div></div>${uo ? `<div class="uitslag ${uo.k}">${esc(uo.t)}</div>` : ""}</article>`;
+  const ICON = {verzonden: "✓", "auto-verzonden": "◆", fout: "!", "auto-fout": "!", overgeslagen: "–", "auto-overgeslagen": "–"};
+  const lijst = berichten.filter(b => vanBedrijf(b.mailbox));
+  const regels = lijst.map(b => `<div class="afrij ${/fout/.test(b.soort) ? "gA" : /auto/.test(b.soort) ? "gI" : "gV"}">
+      <b>${esc(ICON[b.soort] || "•")} ${esc(b.titel)}</b><div class="klein">${esc(tijd(b.om))}${b.kanaal ? " · " + esc(b.kanaal) : ""}</div>
+      ${b.tekst && b.tekst.trim() !== b.titel ? `<details><summary>Lezen</summary><div class="antw">${esc(b.tekst)}</div></details>` : ""}</div>`).join("");
+  $("#lijst").innerHTML = auto + opm + `<section class="box"><h2><span>Meldingen</span><span class="adres">laatste 3 dagen</span><span class="n">${lijst.length}</span></h2>${regels || `<p class="klein">Nog geen meldingen.</p>`}</section>`;
+}
+
 function teken() {
   const openLijst = voorstellen.filter(v => v.status !== "afgehandeld");
   $("#wissel").hidden = !bedrijf;
@@ -206,9 +286,13 @@ function teken() {
   $("#wissel").innerHTML = `${logo(bedrijf)}<span class="wis">Wissel</span>`;
   const fMijn = fvragen.filter(q => q.bedrijf === FB_BEDRIJF[bedrijf]);
   const nMail = openLijst.filter(v => mijn.includes(v.groep)).length;
-  const wissel = `<span class="weergave"><button data-weergave="mail" aria-pressed="${weergave === "mail"}">Mail<span class="n">${nMail}</span></button><button data-weergave="factuur" aria-pressed="${weergave === "factuur"}">Facturatie<span class="n">${fMijn.length}</span></button></span>`;
+  const aMijn = acties.filter(a => (a.status === "open" || a.status === "wacht_akkoord") && vanBedrijf(a.mailbox));
+  const knop = (w, t, n) => `<button data-weergave="${w}" aria-pressed="${weergave === w}">${t}${n === null ? "" : `<span class="n">${n}</span>`}</button>`;
+  const wissel = `<span class="weergave">${knop("mail", "Mail", nMail)}${knop("factuur", "Facturatie", fMijn.length)}${knop("acties", "Acties", aMijn.length)}${knop("meld", "Meldingen", null)}</span>`;
   $("#afblok").hidden = weergave !== "mail";
   if (weergave === "factuur") { $("#tabs").innerHTML = wissel; return tekenFactuur(fMijn); }
+  if (weergave === "acties") { $("#tabs").innerHTML = wissel; return tekenActies(aMijn); }
+  if (weergave === "meld") { $("#tabs").innerHTML = wissel; return tekenMeld(); }
   $("#tabs").innerHTML = wissel + GROEPEN.filter(g => g.k === "alles" || mijn.includes(g.k)).map(g => {
     const n = openLijst.filter(v => mijn.includes(v.groep) && (g.k === "alles" || v.groep === g.k)).length;
     const t = g.k === "alles" ? "Alles" : NAAM[g.k].split(" · ")[1];
@@ -257,6 +341,18 @@ document.addEventListener("click", ev => {
   if (t.dataset.bedrijf) { bedrijf = t.dataset.bedrijf; tab = "alles"; bewaar(); teken(); scrollTo({top:0}); return; }
   if (t.id === "wissel") { bedrijf = ""; bewaar(); teken(); scrollTo({top:0}); return; }
   if (t.dataset.weergave) { weergave = t.dataset.weergave; bewaar(); teken(); scrollTo({top:0}); return; }
+  if (t.dataset.oa) {
+    const oa = t.dataset.oa, nr = t.dataset.nr;
+    if (oa === "auto_uit" || oa === "auto_aan") return ostuur("auto", oa, "", "");
+    if (oa === "opm") { const w = ($("#opm")?.value || "").trim(); if (w.length < 2) return; return ostuur("opm", "opmerking", "", w); }
+    if (olokaal[nr]?.fout) delete olokaal[nr];
+    if (oa === "klaar" || oa === "akkoord" || oa === "nee") oopen[nr] = oa;
+    else if (oa === "sluit") delete oopen[nr];
+    else if (oa === "bev-klaar") return ostuur(nr, "klaar", nr);
+    else if (oa === "bev-akkoord") return ostuur(nr, "akkoord", nr);
+    else if (oa === "bev-nee") return ostuur(nr, "afgewezen", nr);
+    teken(); return;
+  }
   if (t.dataset.fa) {
     const nr = t.dataset.nr, i = parseInt(t.dataset.i, 10), q = fvragen.find(x => x.nr === nr);
     if (!q) return;
@@ -366,15 +462,20 @@ document.addEventListener("submit", async ev => {
 $("#uit").addEventListener("click", async () => { clearInterval(timer); await sb.auth.signOut(); inlogScherm(); });
 
 async function laad() {
-  const [v, b, s, fv, fk, fm] = await Promise.all([
+  const [v, b, s, fv, fk, fm, ap, be, op] = await Promise.all([
     sb.from("voorstellen").select("*"),
     sb.from("beslissingen").select("id,nr,status,resultaat,om").order("om", {ascending: false}).limit(200),
     sb.from("status").select("sleutel,waarde"),
     sb.from("factuurvragen").select("*").order("nr"),
     sb.from("factuurkeuzes").select("id,nr,status,resultaat,om,verwerkt_om").order("om", {ascending: false}).limit(100),
-    sb.from("factuurmeldingen").select("*").order("om", {ascending: false}).limit(30)
+    sb.from("factuurmeldingen").select("*").order("om", {ascending: false}).limit(30),
+    sb.from("actiepunten").select("*"),
+    sb.from("berichten").select("*").order("om", {ascending: false}).limit(60),
+    sb.from("opdrachten").select("id,soort,nr,status,resultaat,om").order("om", {ascending: false}).limit(100)
   ]);
   fbKlaar = !(fv.error || fk.error || fm.error);
+  abKlaar = !(ap.error || be.error || op.error);
+  if (abKlaar) { acties = ap.data || []; berichten = be.data || []; opdrachten = op.data || []; }
   if (fbKlaar) { fvragen = fv.data || []; fkeuzes = fk.data || []; fmeld = fm.data || []; }
   const fout = v.error || b.error || s.error;
   if (fout) {
