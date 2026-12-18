@@ -443,9 +443,19 @@ function koppelScherm(qr, geheim, fout) {
     <button type="submit">Koppelen</button>${fout ? `<p class="fout">${esc(fout)}</p>` : ""}</form>`);
 }
 
+let nieuwWw = false;
+function wachtwoordScherm(fout) {
+  scherm(`<form class="inlog" id="f-ww"><h2>Kies je wachtwoord</h2>
+    <p>Welkom. Kies een wachtwoord van minstens 10 tekens. Daarna koppel je eenmalig de code-app.</p>
+    <label for="w1">Nieuw wachtwoord</label><input id="w1" type="password" autocomplete="new-password" minlength="10" required>
+    <label for="w2">Nog een keer</label><input id="w2" type="password" autocomplete="new-password" minlength="10" required>
+    <button type="submit">Opslaan</button>${fout ? `<p class="fout">${esc(fout)}</p>` : ""}</form>`);
+}
+
 async function verder() {
   const {data: s} = await sb.auth.getSession();
-  if (!s.session) return inlogScherm();
+  if (!s.session) return inlogScherm(nieuwWw ? "Deze uitnodigingslink is verlopen of al gebruikt. Vraag een nieuwe aan." : undefined);
+  if (nieuwWw) return wachtwoordScherm();
   const {data: aal, error} = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   if (error) return inlogScherm("Inloggen lukte niet: " + error.message);
   if (aal.currentLevel === "aal2") return start();
@@ -467,6 +477,14 @@ document.addEventListener("submit", async ev => {
     if (f.id === "f-inlog") {
       const {error} = await sb.auth.signInWithPassword({email: $("#e").value.trim(), password: $("#w").value});
       if (error) return inlogScherm("E-mailadres of wachtwoord klopt niet.");
+      return verder();
+    }
+    if (f.id === "f-ww") {
+      const a = $("#w1").value, b = $("#w2").value;
+      if (a !== b) return wachtwoordScherm("De twee wachtwoorden zijn niet hetzelfde.");
+      const {error} = await sb.auth.updateUser({password: a});
+      if (error) return wachtwoordScherm("Opslaan lukte niet: " + error.message);
+      nieuwWw = false; history.replaceState(null, "", location.pathname);
       return verder();
     }
     const code = $("#c").value.trim();
@@ -531,7 +549,8 @@ $("#ververs").addEventListener("click", async () => {
 if (!window.supabase || !C.url || !C.key) {
   scherm(`<div class="inlog"><h2>Nog niet ingesteld</h2><p>De koppeling met Supabase ontbreekt (config.js).</p></div>`);
 } else {
-  sb = window.supabase.createClient(C.url, C.key, {auth: {persistSession: true, autoRefreshToken: true}});
+  nieuwWw = /type=(invite|recovery)/.test(location.hash);
+  sb = window.supabase.createClient(C.url, C.key, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
   verder();
 }
 }
