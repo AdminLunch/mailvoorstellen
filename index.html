@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#121216" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#121216" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@400;600;700&family=Alegreya+SC:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f4f5f7,#0c0f13);--bg2:light-dark(#eef1f5,#11151b);
@@ -211,6 +211,29 @@ details.af summary{font-family:var(--serif);font-size:20px;color:var(--ink)}
 .fk button.ja{flex:none}
 .fk span{font-size:13px;color:var(--zacht)}
 @media (max-width:520px){.fk{grid-template-columns:1fr;gap:4px}}
+
+/* ---- huisstijl per bedrijf (wens LL 18-12): Koeman = webshopkleuren, Lunchlevering = websitekleuren ---- */
+:root[data-bedrijf=LL]{--goud:#429835;--goud2:#8fd07f;--accent:#429835;--gV:#429835;--gA:#0f6502;--ll:#429835;
+--bg:light-dark(#f4f6f3,#0c100c);--serif:"Roboto Condensed","Arial Narrow",sans-serif}
+:root[data-bedrijf=KM]{--goud:#caa50f;--goud2:#e3c95c;--accent:#caa50f;--gI:#172e48;--gK:#a8870a;
+--bg:light-dark(#f7f7ed,#0b1017);--serif:"Alegreya SC",Georgia,serif}
+:root[data-bedrijf] body{font-family:"Roboto Condensed",Inter,system-ui,sans-serif;letter-spacing:.01em}
+:root[data-bedrijf=LL] body{background:radial-gradient(1100px 520px at 90% -15%,light-dark(rgba(66,152,53,.12),rgba(66,152,53,.10)),transparent 60%),var(--bg);background-attachment:fixed}
+:root[data-bedrijf=KM] body{background:radial-gradient(1100px 520px at 90% -15%,light-dark(rgba(202,165,15,.12),rgba(202,165,15,.08)),transparent 60%),var(--bg);background-attachment:fixed}
+:root[data-bedrijf=LL] header{background:#262626;border-bottom:3px solid #429835;box-shadow:none}
+:root[data-bedrijf=KM] header{background:#172e48;border-bottom:3px solid #caa50f;box-shadow:none}
+:root[data-bedrijf] h1{color:#fff}
+:root[data-bedrijf] #pc{color:rgba(255,255,255,.75)}
+:root[data-bedrijf=LL] h1::before{background:radial-gradient(circle at 30% 30%,#b9e6ad,#429835 55%,#1f5a16)}
+:root[data-bedrijf=KM] h1::before{background:radial-gradient(circle at 30% 30%,#f4e3a1,#caa50f 55%,#7d6608)}
+:root[data-bedrijf=LL] #ververs,:root[data-bedrijf=LL] #uit,:root[data-bedrijf=LL] #wissel{border-color:rgba(66,152,53,.6);color:#fff}
+:root[data-bedrijf=KM] #ververs,:root[data-bedrijf=KM] #uit,:root[data-bedrijf=KM] #wissel{border-color:rgba(202,165,15,.6);color:#fff}
+:root[data-bedrijf=LL] #ververs:hover,:root[data-bedrijf=LL] #uit:hover,:root[data-bedrijf=LL] #wissel:hover{background:rgba(66,152,53,.18);border-color:#429835}
+:root[data-bedrijf=KM] #ververs:hover,:root[data-bedrijf=KM] #uit:hover,:root[data-bedrijf=KM] #wissel:hover{background:rgba(202,165,15,.18);border-color:#caa50f}
+:root[data-bedrijf] .box h2,:root[data-bedrijf] .ond,:root[data-bedrijf] .nr{letter-spacing:.01em}
+:root[data-bedrijf=LL] .box h2,:root[data-bedrijf=LL] .ond{font-weight:700}
+:root[data-bedrijf=KM] .nr{color:#a8870a}
+:root[data-bedrijf=LL] .nr{color:#2f7a25}
 </style>
 </head>
 <body>
@@ -226,7 +249,7 @@ details.af summary{font-family:var(--serif);font-size:20px;color:var(--ink)}
 </div>
 <div id="inlog"></div>
 <script src="supabase.js"></script>
-<script src="config.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

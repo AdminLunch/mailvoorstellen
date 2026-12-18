@@ -292,6 +292,8 @@ function tekenMeld() {
 }
 
 function teken() {
+  document.documentElement.dataset.bedrijf = bedrijf || "";
+  if (!bedrijf) delete document.documentElement.dataset.bedrijf;
   const openLijst = voorstellen.filter(v => v.status !== "afgehandeld");
   $("#wissel").hidden = !bedrijf;
   $("#nav").hidden = !bedrijf;
