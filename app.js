@@ -128,6 +128,29 @@ function fuitslag(nr) {
   return {k: k.status === "verwerkt" ? "goed" : "fout", t: k.resultaat || k.status};
 }
 
+
+function fvraag(q) {
+  const labels = (q.opties || []).map(o => o.label || "");
+  if (/^W/.test(q.nr)) return "Mogen deze weekfacturen gemaakt en naar de klanten gemaild worden?";
+  if (/^S/.test(q.nr)) return /VUmc/i.test(q.titel || "") ? "Mag deze VUmc-weekfactuur gemaakt en verstuurd worden?" : "Mag deze order gefactureerd worden?";
+  if (labels.some(l => /^Nieuwe klant/.test(l))) return "Bij welke klant in Exact hoort deze order? Kies het juiste klantnummer.";
+  return "";
+}
+function fknop(o, q) {
+  const l = o.label || "";
+  if (/^Klaarzetten voor Claude/.test(l)) return ["Ja, factureren", "Claude maakt de factuur in SnelStart (datum = leverdag), controleert de regels en mailt hem naar de klant."];
+  if (/^Maak en verstuur/.test(l)) return [l, "Claude maakt deze facturen in Exact en mailt ze naar de klanten."];
+  if (/^Verstuur/.test(l)) return [l, "Claude mailt deze facturen vanuit Exact naar de klanten."];
+  if (/^Wacht op PO/.test(l)) return [l, "Nog niet factureren tot de klant een inkoopnummer (PO) stuurt."];
+  if (/^Nog niet/.test(l)) return ["Nog niet", "Er gebeurt niets. De vraag komt later terug."];
+  if (/^Later/.test(l)) return ["Later", "Je beslist later. De vraag blijft staan."];
+  if (/^Niet factureren/.test(l)) return ["Niet factureren", "Deze order krijgt geen factuur, bijvoorbeeld een test, iets gratis of al betaald."];
+  if (/^Nieuwe klant/.test(l)) return ["Nieuwe klant", "Er wordt een nieuwe klant in Exact aangemaakt met het factuuradres hierboven."];
+  const m = l.match(/^(\d+)\s+(.*)$/);
+  if (m) return [l, `De order wordt geboekt op klant ${m[1]} (${m[2]}) in Exact.`];
+  return [l, ""];
+}
+
 function factuurKaart(q) {
   const c = bedrijf === "KM" ? "gI" : "gV";
   const oud = parseFloat(q.oud_uren) > 24;
@@ -138,22 +161,23 @@ function factuurKaart(q) {
   let form = "";
   if (f.zeker !== undefined) {
     const o = opties[f.zeker] || {};
-    form = `<div class="form"><p>${oud ? `Deze vraag is ${Math.round(q.oud_uren)} uur oud. ` : ""}Zeker: ${esc(q.nr)} → ${esc(o.label)}?${o.bevestig ? " Dit wordt echt uitgevoerd." : ""}</p>
-      <div class="rij"><button class="ja" data-fa="zeker" data-nr="${esc(q.nr)}" data-i="${f.zeker}">Ja, ${esc(o.label)}</button><button data-fa="sluit" data-nr="${esc(q.nr)}">Annuleren</button></div></div>`;
+    form = `<div class="form"><p>${oud ? `Deze vraag is ${Math.round(q.oud_uren)} uur oud. ` : ""}Zeker: ${esc(q.nr)} → ${esc(fknop(o, q)[0])}?${o.bevestig ? " Dit wordt echt uitgevoerd." : ""}</p>
+      <div class="rij"><button class="ja" data-fa="zeker" data-nr="${esc(q.nr)}" data-i="${f.zeker}">Ja, zeker</button><button data-fa="sluit" data-nr="${esc(q.nr)}">Annuleren</button></div></div>`;
   } else if (f.eigen) {
     form = `<div class="form"><p>${q.vrij ? `Typ je antwoord voor ${esc(q.nr)}, bijvoorbeeld een PO-nummer of wat er anders moet. Dit telt als je antwoord.`
         : `Typ wat er anders moet bij ${esc(q.nr)}. Claude krijgt het door. De vraag blijft open tot hij het heeft opgepakt.`}</p>
       <textarea id="ft-${esc(q.nr)}" maxlength="2000" placeholder="Bijvoorbeeld: factuur op naam van ... / niet versturen, eerst bellen"></textarea>
       <div class="rij"><button data-fa="stuur-eigen" data-nr="${esc(q.nr)}">Doorgeven</button><button data-fa="sluit" data-nr="${esc(q.nr)}">Annuleren</button></div></div>`;
   }
-  const knoppen = bezig ? "" : `<div class="knoppen">${opties.map((o, i) =>
-      `<button class="${o.bevestig ? "ja" : ""}" data-fa="kies" data-nr="${esc(q.nr)}" data-i="${i}">${esc(o.label)}</button>`).join("")}
-    <button data-fa="eigen" data-nr="${esc(q.nr)}">Iets anders…</button></div>`;
+  const knoppen = bezig ? "" : `<div class="fkeus">${opties.map((o, i) => { const [t, u] = fknop(o, q);
+      return `<div class="fk"><button class="${o.bevestig ? "ja" : ""}" data-fa="kies" data-nr="${esc(q.nr)}" data-i="${i}">${esc(t)}</button><span>${esc(u)}</span></div>`; }).join("")}
+    <div class="fk"><button data-fa="eigen" data-nr="${esc(q.nr)}">Iets anders…</button><span>Typ zelf wat er moet gebeuren.</span></div></div>`;
   return `<article class="${c}" id="f-${esc(q.nr)}">
     <div class="kop"><span class="lab">${esc(FB_NAAM[q.bedrijf] || "Facturatie")}</span><span class="nr">${esc(q.nr)}</span>
       <span class="klein">${q.versie ? esc(tijd(q.versie)) : ""}${oud ? " · " + Math.round(q.oud_uren) + " uur oud" : ""}</span>
       <span class="ond">${esc(q.titel)}</span></div>
-    ${q.tekst ? `<div class="blok"><div class="mail">${esc(q.tekst)}</div></div>` : ""}
+    ${fvraag(q) ? `<div class="fvraag">${esc(fvraag(q))}</div>` : ""}
+    ${q.tekst ? `<div class="blok"><div class="mail">${esc(q.tekst.replace(/\n\n?Claude zet hem in SnelStart[^\n]*(\n[^\n]*Twijfel[^\n]*)?/, "").replace(/Twijfel komt eerst terug als vraag\.\n?/, "").replace(/\(Eerder onderdeel van S\d+\.\)\n?/, "").trim())}</div></div>` : ""}
     ${opties.some(o => o.bevestig) ? `<div class="robot">Knoppen in kleur worden echt uitgevoerd (Exact of SnelStart). Je krijgt eerst nog een "Zeker?".</div>` : ""}
     ${u ? `<div class="uitslag ${u.k}">${esc(u.t)}</div>` : ""}
     ${knoppen}${bezig ? "" : form}

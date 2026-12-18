@@ -204,6 +204,13 @@ details.af summary{font-family:var(--serif);font-size:20px;color:var(--ink)}
 .nr,.ond,h1,.box h2,.kies h2,.inlog h2,details.af summary{font-variant-numeric:lining-nums tabular-nums}
 .nr{font-family:Inter,system-ui,sans-serif;font-size:16px;font-weight:600;letter-spacing:.04em;color:var(--goud)}
 @media (max-width:639px){.kop{padding:18px 18px 6px}.blok,.knoppen{padding-left:18px;padding-right:18px}.letop,.robot,.form,.uitslag{margin-left:18px;margin-right:18px}.ond{font-size:22px}}
+.fvraag{margin:10px 24px 2px;font-weight:600;font-size:16px}
+.fkeus{display:grid;gap:10px;padding:12px 24px 24px}
+.fk{display:grid;grid-template-columns:minmax(150px,auto) 1fr;gap:12px;align-items:center}
+.fk button{font:inherit;font-weight:600;font-size:15px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--lijn2);background:transparent;color:var(--ink);cursor:pointer}
+.fk button.ja{flex:none}
+.fk span{font-size:13px;color:var(--zacht)}
+@media (max-width:520px){.fk{grid-template-columns:1fr;gap:4px}}
 </style>
 </head>
 <body>
@@ -219,7 +226,7 @@ details.af summary{font-family:var(--serif);font-size:20px;color:var(--ink)}
 </div>
 <div id="inlog"></div>
 <script src="supabase.js"></script>
-<script src="config.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
